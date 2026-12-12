@@ -1,56 +1,27 @@
-name: Deploy NestJS to GCP Cloud Run
+name: Deploy to GCP VM
 
 on:
   push:
     branches:
-      - main  # Neenga use panra branch name (main or master)
-
-env:
-  PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
-  GAR_LOCATION: asia-south1
-  REPOSITORY: employee-repo-india
-  SERVICE: employee-api
-  REGION: asia-south1
-  IMAGE_NAME: employee-nestjs-app
+      - main
 
 jobs:
   deploy:
-    name: Build, Push, and Deploy
+    name: SSH Deploy
     runs-on: ubuntu-latest
-
     steps:
-    # 1. Code-ah GitHub-la irundhu edukkura step
-    - name: Checkout code
-      uses: actions/checkout@v4
-
-    # 2. GCP Service Account use panni Login aagura step
-    - name: Authenticate to Google Cloud
-      id: auth
-      uses: 'google-github-actions/auth@v2'
-      with:
-        credentials_json: '${{ secrets.GCP_SA_KEY }}'
-
-    # 3. gcloud CLI setup panna
-    - name: Set up Cloud SDK
-      uses: 'google-github-actions/setup-gcloud@v2'
-
-    # 4. Docker-ah GCP Artifact Registry-ku connect panna
-    - name: Configure Docker
-      run: gcloud auth configure-docker ${{ env.GAR_LOCATION }}-docker.pkg.dev
-
-    # 5. Docker Image Build panni, GCP-ku Push panna
-    - name: Build and Push Docker Image
-      run: |
-        docker build -t ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.IMAGE_NAME }} .
-        docker push ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.IMAGE_NAME }}
-
-    # 6. Cloud Run-la Automatic Deploy panna
-    - name: Deploy to Cloud Run
-      run: |
-        gcloud run deploy ${{ env.SERVICE }} \
-          --image ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.IMAGE_NAME }} \
-          --region ${{ env.REGION }} \
-          --platform managed \
-          --allow-unauthenticated \
-          --port 3000 \
-          --set-env-vars "MONGODB_URI=mongodb+srv://gopinathai1994_db_user:HhnN90yMPvyKB2QJ@student.8yirgzr.mongodb.net/employeedb"
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          command_timeout: 30m
+          script: |
+            cd ~/employee-app
+            git pull origin main
+            sudo docker build -t employee-nestjs-app .
+            sudo docker stop employee-api || true
+            sudo docker rm employee-api || true
+            sudo docker run -d -p 4000:3000 --env-file .env --restart always --name employee-api employee-nestjs-app
+            sudo docker image prune -f
