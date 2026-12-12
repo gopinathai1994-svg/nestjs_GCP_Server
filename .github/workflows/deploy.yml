@@ -1,27 +1,20 @@
-name: Deploy to GCP VM
+name: Deploy to EC2
 
 on:
   push:
-    branches:
-      - main
+    branches: [ main ]
 
 jobs:
   deploy:
-    name: SSH Deploy
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy via SSH
+      - name: SSH to EC2 and deploy
         uses: appleboy/ssh-action@v1.0.3
         with:
-          host: ${{ secrets.VM_HOST }}
-          username: ${{ secrets.VM_USER }}
-          key: ${{ secrets.VM_SSH_KEY }}
-          command_timeout: 30m
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
           script: |
-            cd ~/employee-app
+            cd ~/YOUR-REPO-NAME
             git pull origin main
-            sudo docker build -t employee-nestjs-app .
-            sudo docker stop employee-api || true
-            sudo docker rm employee-api || true
-            sudo docker run -d -p 4000:3000 --env-file .env --restart always --name employee-api employee-nestjs-app
-            sudo docker image prune -f
+            sudo docker compose up -d --build
